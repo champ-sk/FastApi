@@ -1,7 +1,7 @@
 from fastapi import FastAPI, Path ,  HTTPException , Query 
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel , Field ,computed_field
-from typing import Annotated , Literal
+from typing import Annotated , Literal , Optional
 import json
 
 app = FastAPI()
@@ -12,7 +12,7 @@ class Patient(BaseModel):
     name: Annotated[str , Field(...,description="The name of the patient", examples=["Ananya Verma"])]
     city: Annotated[str , Field(..., description="The city of the patient", examples=["Guwahati"])]
     age: Annotated[int , Field(..., gt =0 , lt=100, description="The age of the patient", examples=[28])]
-    gender: Annotated[Literal['Male', 'Female','Others'], Field(..., description="The gender of the patient", examples=["female"])]
+    gender: Annotated[Literal['male', 'female', 'others'], Field(..., description="The gender of the patient", examples=["female"])]
     height: Annotated[float , Field(...,gt=0, description="The height of the patient in meters", examples=[1.65])]
     weight: Annotated[float , Field(...,gt=0, description="The weight of the patient in kilograms", examples=[90.0])]   
 
@@ -33,6 +33,16 @@ class Patient(BaseModel):
             return "Overweight"
         else:
             return "Obesity" 
+        
+
+class UpdatePatient(BaseModel):
+    name: Annotated[Optional[str], Field(default=(None))]
+    city: Annotated[Optional[str], Field(default=(None))]
+    age: Annotated[Optional[int], Field(default=(None), gt=0)]
+    gender: Annotated[Optional[Literal['male', 'female', 'others']], Field(default=(None))]
+    height: Annotated[Optional[float], Field(default=(None), gt=0)] 
+    weight: Annotated[Optional[float], Field(default=(None), gt=0)]
+
 
 def load_data():
     with open('patients.json','r') as f:
@@ -89,4 +99,34 @@ def create_patient(patient: Patient):
     save_data(data)
 
     return JSONResponse(status_code=201, content={"message": "Patient created successfully"})
+
+@app.put('/update/{patient_id}')
+def update_patient(patient_id:str, updated_patient: UpdatePatient):
+    data =load_data()
+    if patient_id not in data:
+        raise HTTPException(status_code=404, detail="Patient not found")
+    existing_patient_data = data[patient_id]
+    updated_data = updated_patient.model_dump(exclude_unset=True)
+
+    for key, value in updated_data.items():
+        existing_patient_data[key] = value
+# but here is an issue if we update height or weight the bmi and verdict will not be updated so we can pass the existing_patient_data to Patient model to recalculate bmi and verdict
+
+# iske liye hum existing_patient_data m id add krenege then uske baad Patient model m pass krdenge
+    existing_patient_data['id'] = patient_id
+    patient_obj = Patient(**existing_patient_data)
+    # now abb hamare paas updated bmi and verdict hai
+    #abb hmm pydantic obj ko dict m convert krke existing_patient_data m daldenge 
+     #aur isme s patient id ki jarurat nhi hai to hum ise remove krdenge
+    existing_patient_data = patient_obj.model_dump(exclude={'id'})
+
+    #now we have the updated patient data with correct bmi and verdict
+    #abb hum isse data m update krdenge
+   
+
+    data[patient_id] = existing_patient_data
+    save_data(data)
+    return JSONResponse(status_code=200, content={"message": "Patient updated successfully"})
+
+    
 
